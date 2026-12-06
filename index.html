@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f2a24">
+<title>تسجيل مصروف الشفت</title>
+<style>
+  :root{--bg:#f4f1ea;--card:#fff;--ink:#1f2a24;--muted:#6b7a70;--line:#e2ded3;--ok:#1f6b46;--ok-soft:#e6f2ea;--warn:#8a3b2e;--warn-soft:#fbeae6}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif;font-size:16px;line-height:1.6;padding:14px 12px 40px;-webkit-text-size-adjust:100%}
+  .wrap{max-width:520px;margin:0 auto}
+  h1{font-size:21px;margin:6px 0 2px}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px}
+  h2{font-size:15px;margin:0 0 10px}
+  label.field{display:block;margin:10px 0 0;font-size:14px;color:var(--muted)}
+  label.field input,label.field select,label.field textarea{display:block;width:100%;margin-top:6px;font:inherit;padding:12px;border:1px solid var(--line);border-radius:11px;background:#fdfcf9;color:var(--ink)}
+  button{font:inherit;border-radius:11px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:13px 14px;cursor:pointer;width:100%;min-height:48px}
+  button.primary{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:700}
+  button:disabled{opacity:.6}
+  .msg{border-radius:10px;padding:10px 12px;font-size:14px;margin:10px 0 0}
+  .msg.ok{background:var(--ok-soft);color:var(--ok)}
+  .msg.err{background:var(--warn-soft);color:var(--warn)}
+  .hint{color:var(--muted);font-size:13px;margin:6px 0 0}
+  ul.list{list-style:none;margin:8px 0 0;padding:0}
+  ul.list li{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+  ul.list li:first-child{border-top:none}
+  .li-sub{font-size:12px;color:var(--muted)}
+  .hidden{display:none !important}
+  footer{color:var(--muted);font-size:12px;text-align:center;margin-top:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>تسجيل مصروف الشفت</h1>
+  <p class="sub">اكتب اسمك والمبلغ، والمصروف يوصل لحسابات الشفت على طول.</p>
+
+  <div class="card">
+    <label class="field">اسمك
+      <input id="name" type="text" placeholder="مثال: أحمد" autocomplete="name">
+    </label>
+    <label class="field">الشفت
+      <select id="shift">
+        <option value="1">الشفت الأول</option>
+        <option value="2">الشفت التاني</option>
+        <option value="3">الشفت التالت</option>
+      </select>
+    </label>
+    <label class="field">المبلغ (جنيه)
+      <input id="amount" type="number" inputmode="decimal" min="0" step="any" placeholder="مثال: 250">
+    </label>
+    <label class="field">البند
+      <select id="cat">
+        <option>مستلزمات</option>
+        <option>نظافة</option>
+        <option>كهرباء ومياه</option>
+        <option>مواصلات</option>
+        <option>بوفيه</option>
+        <option>صيانة</option>
+        <option>أخرى</option>
+      </select>
+    </label>
+    <label class="field">طريقة الدفع
+      <select id="method">
+        <option value="cash">كاش</option>
+        <option value="visa">فيزا</option>
+        <option value="instapay">إنستاباي</option>
+        <option value="vodafone">فودافون كاش</option>
+      </select>
+    </label>
+    <label class="field">ملاحظة
+      <input id="note" type="text" placeholder="اختياري">
+    </label>
+    <div style="margin-top:14px"><button class="primary" id="send">تسجيل المصروف</button></div>
+    <p class="msg hidden" id="msg"></p>
+  </div>
+
+  <div class="card">
+    <h2>اللي بعتّه من الموبايل ده</h2>
+    <ul class="list" id="mine"></ul>
+    <p class="hint" id="mineEmpty">مفيش حاجة لسه.</p>
+  </div>
+
+  <footer>حسابات الشفتات — البيانات بتوصل لصفحة المالك في تطبيق الحضور والانصراف.</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var API = "https://script.google.com/macros/s/AKfycbxBhXNwxAo20yGg-IgHeu4eYYfkYOadraAHhif19P9FSo-pfozKjCP4DeZ1ApL92HH4BA/exec";
+  var KEY = "shiftemp.mine.v1";
+  var METHODS = {cash:"كاش", visa:"فيزا", instapay:"إنستاباي", vodafone:"فودافون كاش"};
+  var $ = function(id){ return document.getElementById(id); };
+  function pad(n){ return String(n).padStart(2,"0"); }
+  function todayStr(){ var d=new Date(); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
+  function nowTime(){ var d=new Date(); return pad(d.getHours())+":"+pad(d.getMinutes()); }
+  function shiftFromTime(){ var h=new Date().getHours(); if(h>=8&&h<16) return 1; if(h>=16&&h<24) return 2; return 3; }
+  function money(n){ return (Math.round(n*100)/100).toLocaleString("en-US")+" ج"; }
+
+  function showMsg(text, isErr){
+    var el = $("msg");
+    el.textContent = text;
+    el.className = "msg " + (isErr ? "err" : "ok");
+  }
+  function hideMsg(){ $("msg").className = "msg hidden"; }
+
+  function loadMine(){
+    try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch(e){ return []; }
+  }
+  function saveMine(list){
+    try { localStorage.setItem(KEY, JSON.stringify(list.slice(-30))); } catch(e){}
+  }
+  function renderMine(){
+    var list = loadMine().slice().reverse();
+    var ul = $("mine");
+    ul.innerHTML = "";
+    list.forEach(function(x){
+      var li = document.createElement("li");
+      var main = document.createElement("span");
+      main.innerHTML = (x.cat || "مصروف") + '<div class="li-sub">' + x.date + " " + x.time + " · " + (METHODS[x.method] || x.method) + (x.note ? " · " + x.note : "") + "</div>";
+      var val = document.createElement("span");
+      val.textContent = "- " + money(Number(x.amount));
+      li.appendChild(main); li.appendChild(val); ul.appendChild(li);
+    });
+    $("mineEmpty").classList.toggle("hidden", list.length > 0);
+  }
+
+  function init(){
+    var saved = localStorage.getItem("shiftemp.name") || "";
+    if(saved) $("name").value = saved;
+    $("shift").value = String(shiftFromTime());
+    renderMine();
+  }
+
+  $("name").addEventListener("change", function(){
+    try { localStorage.setItem("shiftemp.name", $("name").value.trim()); } catch(e){}
+  });
+
+  $("send").addEventListener("click", function(){
+    hideMsg();
+    var name = $("name").value.trim();
+    var amount = Number($("amount").value);
+    if(!name){ showMsg("اكتب اسمك الأول.", true); return; }
+    if(!(amount > 0)){ showMsg("اكتب مبلغ أكبر من صفر.", true); return; }
+
+    var payload = {
+      name: name,
+      amount: amount,
+      date: todayStr(),
+      time: nowTime(),
+      shift: Number($("shift").value) || shiftFromTime(),
+      method: $("method").value,
+      cat: $("cat").value,
+      note: $("note").value.trim()
+    };
+
+    var btn = $("send");
+    btn.disabled = true;
+    btn.textContent = "بيتبعت...";
+
+    fetch(API, {
+      method: "POST",
+      headers: {"Content-Type": "text/plain;charset=utf-8"},
+      body: JSON.stringify(payload)
+    }).then(function(r){ return r.text(); }).then(function(txt){
+      var ok = false;
+      try { ok = !!JSON.parse(txt).ok; } catch(e){ ok = txt.indexOf("\"ok\":true") >= 0; }
+      if(!ok) throw new Error("not ok");
+      var mine = loadMine(); mine.push(payload); saveMine(mine); renderMine();
+      $("amount").value = ""; $("note").value = "";
+      showMsg("اتسجل ووصل لحسابات الشفت. شكرًا يا " + payload.name + ".", false);
+    }).catch(function(){
+      showMsg("مش عارف أوصل للسيرفر. اتأكد من النت وجرب تاني.", true);
+    }).then(function(){
+      btn.disabled = false;
+      btn.textContent = "تسجيل المصروف";
+    });
+  });
+
+  init();
+})();
+</script>
+</body>
+</html>
